@@ -1,366 +1,530 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Air Orchestra</title>
-<style>
-  html, body { margin: 0; height: 100%; background: #05060a; overflow: hidden;
-               font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #eee; }
-  canvas { display: block; width: 100vw; height: 100vh; }
-  video { display: none; }
-  #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
-             justify-content: center; gap: 18px; background: rgba(5, 6, 10, 0.9); text-align: center; padding: 24px; }
-  #overlay h1 { font-weight: 200; font-size: 64px; margin: 0; letter-spacing: 0.06em; }
-  #overlay p { opacity: 0.75; max-width: 560px; line-height: 1.6; margin: 0; }
-  #start { font-size: 20px; padding: 14px 40px; border-radius: 999px; border: none;
-           background: #fff; color: #000; cursor: pointer; }
-  #start:disabled { opacity: 0.5; cursor: wait; }
-  #status { font-size: 14px; min-height: 1.4em; }
-  #hud { position: fixed; left: 16px; bottom: 12px; font-size: 13px; opacity: 0.55; pointer-events: none; }
-</style>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Music Telephone · Prototype</title>
+  <style>
+    :root { color-scheme: dark; --bg:#0e1016; --panel:#191c25; --muted:#a9afbf; --accent:#b9a2ff; --line:#303544; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:radial-gradient(ellipse at 50% 0%, #232037 0%, var(--bg) 58%); color:#f5f4fb; font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+    main { width:min(940px,100%); margin:auto; padding:36px 20px 60px; }
+    h1 { font-size:clamp(30px,5vw,46px); line-height:1.1; margin:4px 0 10px; font-weight:650; letter-spacing:-.03em; }
+    h2 { margin:0 0 12px; font-size:21px; }
+    p { color:var(--muted); margin:8px 0 18px; }
+    .eyebrow { color:var(--accent); text-transform:uppercase; font-weight:700; letter-spacing:.12em; font-size:12px; }
+    .panel { background:rgba(25,28,37,.94); border:1px solid var(--line); border-radius:20px; padding:24px; box-shadow:0 16px 50px #0003; }
+    .steps { display:flex; gap:8px; flex-wrap:wrap; margin:22px 0; }
+    .step { border:1px solid var(--line); color:var(--muted); border-radius:999px; padding:6px 12px; font-size:13px; }
+    .step.active { color:#fff; border-color:var(--accent); background:#b9a2ff20; }
+    .hidden { display:none !important; }
+    .choices { display:flex; flex-wrap:wrap; gap:10px; margin:18px 0; }
+    button, .choice { font:inherit; border:1px solid var(--line); color:#fff; background:#242835; border-radius:12px; padding:11px 16px; cursor:pointer; transition:.15s ease; }
+    button:hover, .choice:hover { border-color:#9280d4; transform:translateY(-1px); }
+    button.primary { color:#171321; background:var(--accent); border-color:var(--accent); font-weight:700; }
+    button:disabled { opacity:.45; cursor:not-allowed; transform:none; }
+    select { font:inherit; color:#fff; background:#242835; border:1px solid var(--line); border-radius:10px; padding:8px 12px; }
+    .choice.selected { border-color:var(--accent); background:#b9a2ff2b; box-shadow:0 0 0 1px var(--accent) inset; }
+    .choice:disabled { cursor:default; }
+    .camera-wrap { position:relative; width:100%; aspect-ratio:4/3; overflow:hidden; background:#08090d; border:1px solid var(--line); border-radius:14px; margin:16px 0; }
+    video, canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
+    video { opacity:.38; }
+    canvas { pointer-events:none; }
+    .row { display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap; }
+    .status { color:var(--muted); min-height:24px; }
+    .timer { font-variant-numeric:tabular-nums; color:var(--accent); font-size:24px; font-weight:700; }
+    progress { width:100px; height:10px; vertical-align:middle; accent-color:var(--accent); }
+    audio { width:100%; margin:14px 0; }
+    .tracking-status { display:flex; align-items:flex-start; gap:9px; min-width:0; padding:9px 11px; margin:4px 0 10px; border-radius:10px; background:#10121a; color:var(--muted); font-size:13px; }
+    .tracking-dot { flex:0 0 8px; width:8px; height:8px; margin-top:6px; border-radius:50%; background:var(--accent); }
+    #trackingInfo { min-width:0; overflow-wrap:anywhere; }
+    .motion-layout { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:14px 18px; margin-top:12px; }
+    .motion-main { display:grid; gap:10px; min-width:0; }
+    .motion-meters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 16px; }
+    .meter-item { display:grid; grid-template-columns:36px minmax(32px,1fr) 34px; align-items:center; gap:6px; min-width:0; color:var(--muted); font-size:12px; }
+    .meter-item progress { width:100%; min-width:0; }
+    #recordBtn { white-space:nowrap; }
+    .audio-actions { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 16px; margin:8px 0 16px; }
+    .speed-control { display:flex; align-items:center; gap:9px; color:var(--muted); font-size:13px; }
+    .download-link { display:inline-flex; align-items:center; text-decoration:none; font-weight:700; color:#171321; background:var(--accent); border:1px solid var(--accent); border-radius:12px; padding:9px 14px; }
+    .download-link[aria-disabled="true"] { opacity:.55; pointer-events:none; }
+    .result { border-radius:14px; padding:16px; background:#242835; margin-top:16px; }
+    .result strong { color:var(--accent); }
+    .small { font-size:13px; }
+    .target-reminder { border:1px solid #806cc6; border-radius:14px; padding:12px 16px; margin:4px 0 14px; background:#b9a2ff12; color:#d5caff; font-size:15px; }
+    .target-reminder strong { color:#fff; font-size:20px; margin-left:6px; }
+    .notice { border-left:3px solid #806cc6; padding:8px 12px; margin-top:16px; background:#b9a2ff0d; color:var(--muted); font-size:13px; }
+    @media(max-width:600px){ main{padding:24px 14px 42px}.panel{padding:18px}.camera-wrap{aspect-ratio:4/3}.motion-layout{grid-template-columns:1fr}.motion-meters{gap:8px}.meter-item{grid-template-columns:32px minmax(24px,1fr) 30px;gap:4px}#recordBtn{width:100%}.audio-actions{align-items:flex-start}.download-link{width:100%;justify-content:center} }
+  </style>
 </head>
 <body>
-<canvas id="c"></canvas>
-<video id="v" playsinline muted></video>
+<main>
+  <div class="eyebrow">INTERACTIVE PROTOTYPE · GESTURE → MUSIC → GUESS</div>
+  <h1>Musical Telephone</h1>
+  <p>The sender chooses a prompt, expresses it through movement, and lets another player guess from the music.</p>
+  <div class="steps" aria-label="Game steps">
+    <span class="step active" id="step1">1 Choose a prompt</span><span class="step" id="step2">2 Move</span><span class="step" id="step3">3 Listen & guess</span>
+  </div>
 
-<div id="overlay">
-  <h1>Air Orchestra</h1>
-  <p>Raise your hand to play higher notes. Move it left and right to change the sound.
-     Pinch your thumb and index finger together to play a drum. Two people can play at once.</p>
-  <button id="start">Start</button>
-  <p id="status"></p>
-</div>
-<div id="hud">1 / 2 / 3: change scale &nbsp;·&nbsp; V: camera image on/off &nbsp;·&nbsp; D: show hand skeleton</div>
+  <section class="panel" id="sender">
+    <h2>Step 1 · Choose a prompt</h2>
+    <p>Choose a category, then select one card. Keep it secret and express it through movement.</p>
+    <label class="speed-control" for="categorySelect">Category
+      <select id="categorySelect" aria-label="Choose a prompt category">
+        <option value="quality">Movement quality</option>
+        <option value="emotion">Emotion</option>
+        <option value="weather">Weather</option>
+        <option value="color">Color</option>
+        <option value="objects">Moving objects</option>
+        <option value="imagery">Poetic images &amp; mini-stories</option>
+      </select>
+    </label>
+    <p class="small" id="categoryDescription" aria-live="polite"></p>
+    <div class="choices" id="senderChoices"></div>
+    <button class="primary" id="continueBtn" disabled>Continue</button>
+  </section>
 
-<script src="https://cdn.jsdelivr.net/npm/tone@14.8.49/build/Tone.js"></script>
+  <section class="panel hidden" id="recording">
+    <div class="row"><div><h2>Step 2 · Express it</h2><p class="status" id="recordStatus">Allow camera access and keep your shoulders and upper body in view.</p></div><div class="timer" id="timer">Ready</div></div>
+    <div class="target-reminder">Your secret prompt · <strong id="targetReminderCategory"></strong>: <strong id="targetReminderWord"></strong><div class="small" id="expressionHint"></div></div>
+    <div class="camera-wrap"><video id="video" autoplay playsinline muted></video><canvas id="canvas"></canvas></div>
+    <div class="tracking-status" aria-live="polite"><span class="tracking-dot"></span><span id="trackingInfo">Waiting for pose detection…</span></div>
+    <div class="motion-layout">
+      <div class="motion-main">
+        <span class="small" id="motionInfo">Raise your hand to move the melody up. Larger gestures add harmony and high accents. Movement speed controls the beat.</span>
+        <div class="motion-meters">
+          <label class="meter-item" for="amplitudeMeter"><span>Range</span><progress id="amplitudeMeter" max="1" value="0"></progress><span id="amplitudeValue">0%</span></label>
+          <label class="meter-item" for="speedMeter"><span>Speed</span><progress id="speedMeter" max="1" value="0"></progress><span id="speedValue">0%</span></label>
+        </div>
+      </div>
+      <button class="primary" id="recordBtn">Record 15 seconds</button>
+    </div>
+    <div class="notice">Stand naturally during the countdown and begin when you hear the cue. Keep the prompt hidden from the guesser.</div>
+  </section>
+
+  <section class="panel hidden" id="guessing">
+    <h2>Step 3 · Listen &amp; guess</h2>
+    <p id="guessPrompt">Listen to the music and choose a card from the same category. Do not look at the camera view.</p>
+    <audio id="audioPlayer" controls controlsList="nodownload"></audio>
+    <div class="audio-actions">
+      <label class="speed-control" for="playbackSpeed">Playback speed<select id="playbackSpeed" aria-label="Playback speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
+      <a id="downloadBtn" class="download-link hidden" download aria-disabled="true">Download MP3</a>
+      <span id="downloadFormat" class="small" aria-live="polite"></span>
+    </div>
+    <div class="choices" id="guessChoices"></div>
+    <button class="primary" id="guessBtn" disabled>Submit guess</button>
+    <div class="result hidden" id="result"></div>
+    <button class="hidden" id="againBtn">Play again</button>
+  </section>
+  <p class="small" style="margin-top:20px">Movement shapes pitch, harmony, rhythm, and articulation in real time. The music uses a fixed scale while the chord voicing responds to your movement.</p>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
 <script type="module">
-import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 
-// ---------- Tunable settings ----------
-const CONFIG = {
-  smoothing: 0.35,      // 0..1, lower = smoother but slower hand movement
-  margin: 0.08,         // top/bottom part of the screen that is not used for notes
-  pinchOn: 0.30,        // pinch starts when thumb-index distance < this (relative to hand size)
-  pinchOff: 0.45,       // pinch ends when distance > this (prevents double triggers)
-  noteHysteresis: 0.2,  // how far past a note border you must move before the note changes
-  releaseFrames: 6,     // frames without a hand before its sound stops
+const CARD_SETS = {
+  quality: {
+    label: "Movement quality",
+    description: "Choose a clear contrast such as small vs. wide, slow vs. fast, or smooth vs. sharp.",
+    prompt: "Exaggerate the defining quality. Make your size, speed, direction, or flow easy to read.",
+    cards: ["Small & contained", "Wide & expansive", "Slow & sustained", "Fast & urgent", "Smooth & flowing", "Sharp & staccato"]
+  },
+  emotion: {
+    label: "Emotion",
+    description: "Express one feeling. Let your energy and movement quality carry it rather than acting out a scene.",
+    prompt: "Make the feeling clear through movement size, speed, and smoothness. Choose one strong interpretation.",
+    cards: ["Joyful", "Sad", "Angry", "Calm", "Anxious", "Hopeful"]
+  },
+  weather: {
+    label: "Weather",
+    description: "Express the force and texture of a weather event, from gentle and steady to sudden and intense.",
+    prompt: "Use a strong contrast in movement size, speed, and repetition to suggest the weather.",
+    cards: ["Gentle breeze", "Sudden downpour", "Thunderstorm", "Blazing sunshine", "Heavy snowfall", "Dense fog"]
+  },
+  color: {
+    label: "Color",
+    description: "Use your personal associations. There is no single correct way to connect a color with movement or sound.",
+    prompt: "Choose one vivid association for the color and make your movement contrast clear.",
+    cards: ["Red", "Yellow", "Blue", "Green", "White", "Black"]
+  },
+  objects: {
+    label: "Moving objects",
+    description: "Focus on each object's distinctive path or repetition so the movement is easy to tell apart.",
+    prompt: "Show the object's characteristic movement path or rhythm. Keep that pattern clear throughout the phrase.",
+    cards: ["Bouncing ball", "Swinging pendulum", "Spinning top", "Falling leaf", "Floating balloon", "Rolling wheel"]
+  },
+  imagery: {
+    label: "Poetic images & mini-stories",
+    description: "Turn a short image into a small movement arc. You do not need to tell a complete story.",
+    prompt: "Show a beginning, a change, and an ending across the 15-second movement.",
+    cards: ["A seed breaks through soil", "A ship leaves the shore", "A candle goes out", "A paper boat drifts away", "Night turns into dawn", "A bird takes flight"]
+  }
 };
+const DURATION = 15000;
+const $ = (id) => document.getElementById(id);
+const senderChoices = $("senderChoices"), guessChoices = $("guessChoices");
+let selectedCategory = $("categorySelect").value, targetWord = null, guessWord = null, audioCtx = null, master = null, filter = null;
+let chordVoices = [], nextBeatAt = 0;
+let cameraStream = null, landmarker = null, raf = null, recording = false, startedAt = 0, audioStartedAt = 0, timerInterval = null, lastDetectionAt = 0;
+let points = [], wristHistory = [], lastPoint = null, lastTime = 0, speed = 0, speedLevel = 0, amplitudeLevel = 0, smoothness = 0.5, previousJoints = null;
+let mediaRecorder = null, recordedChunks = [], playbackUrl = null, downloadUrl = null;
 
-const SCALES = {
-  "Pentatonic": ["C4", "D4", "E4", "G4", "A4", "C5", "D5", "E5", "G5", "A5", "C6"],
-  "Major":      ["C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5", "D5", "E5", "F5", "G5", "A5", "B5", "C6"],
-  "Minor pentatonic": ["A3", "C4", "D4", "E4", "G4", "A4", "C5", "D5", "E5", "G5", "A5"],
-};
-const SCALE_KEYS = Object.keys(SCALES);
-let scaleName = SCALE_KEYS[0];
-let showVideo = true;
-let debug = false;
-let scaleBanner = 0;
-
-// ---------- DOM / canvas ----------
-const canvas = document.getElementById("c");
-const ctx = canvas.getContext("2d");
-const video = document.getElementById("v");
-const overlay = document.getElementById("overlay");
-const startBtn = document.getElementById("start");
-const statusEl = document.getElementById("status");
-const setStatus = (t) => { statusEl.textContent = t; };
-
-let W = 0, H = 0;
-function resize() {
-  const dpr = window.devicePixelRatio || 1;
-  W = window.innerWidth; H = window.innerHeight;
-  canvas.width = W * dpr; canvas.height = H * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+function renderChoices(host, cards, onPick) {
+  host.replaceChildren();
+  cards.forEach(word => {
+    const b = document.createElement("button");
+    b.className = "choice"; b.textContent = word; b.type = "button";
+    b.addEventListener("click", () => onPick(word, b)); host.appendChild(b);
+  });
 }
-window.addEventListener("resize", resize);
-resize();
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-
-// Rectangle where the camera image is drawn ("cover" the screen, keep aspect ratio)
-function coverRect() {
-  const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
-  const s = Math.max(W / vw, H / vh);
-  const dw = vw * s, dh = vh * s;
-  return { dx: (W - dw) / 2, dy: (H - dh) / 2, dw, dh };
+function renderSenderChoices() {
+  renderChoices(senderChoices, CARD_SETS[selectedCategory].cards, (word, button) => {
+    targetWord = word; [...senderChoices.children].forEach(b => b.classList.remove("selected"));
+    button.classList.add("selected"); $("continueBtn").disabled = false;
+  });
 }
-// Landmark (normalized camera coords) -> screen pixels, mirrored like a selfie
-function toScreen(p, r) {
-  return { x: r.dx + (1 - p.x) * r.dw, y: r.dy + p.y * r.dh };
+function renderGuessChoices() {
+  renderChoices(guessChoices, CARD_SETS[selectedCategory].cards, (word, button) => {
+    guessWord = word; [...guessChoices.children].forEach(b => b.classList.remove("selected"));
+    button.classList.add("selected"); $("guessBtn").disabled = false;
+  });
 }
+function updateCategoryDescription() {
+  $("categoryDescription").textContent = CARD_SETS[selectedCategory].description;
+}
+$("categorySelect").addEventListener("change", () => {
+  selectedCategory = $("categorySelect").value;
+  targetWord = null;
+  $("continueBtn").disabled = true;
+  renderSenderChoices();
+  updateCategoryDescription();
+});
+renderSenderChoices();
+updateCategoryDescription();
+$("playbackSpeed").addEventListener("change", () => {
+  $("audioPlayer").playbackRate = Number($("playbackSpeed").value);
+});
 
-// ---------- Audio ----------
-let voices = null;
+function showStep(n) {
+  ["step1", "step2", "step3"].forEach((id, i) => $(id).classList.toggle("active", i === n - 1));
+}
 function setupAudio() {
-  const reverb = new Tone.Reverb({ decay: 4, wet: 0.35 }).toDestination();
-
-  const kick = new Tone.MembraneSynth({ octaves: 6, pitchDecay: 0.05 }).connect(reverb);
-  kick.volume.value = -4;
-  const hat = new Tone.NoiseSynth({ noise: { type: "white" },
-    envelope: { attack: 0.001, decay: 0.12, sustain: 0 } }).connect(reverb);
-  hat.volume.value = -14;
-
-  const makeVoice = (oscType, hue, drum) => {
-    const filter = new Tone.Filter(1200, "lowpass").connect(reverb);
-    const synth = new Tone.Synth({
-      oscillator: { type: oscType },
-      envelope: { attack: 0.08, decay: 0.2, sustain: 0.8, release: 0.8 },
-      portamento: 0.04,
-    }).connect(filter);
-    synth.volume.value = -10;
-    return { synth, filter, drum, hue,
-             active: false, note: null, idx: -1, sx: null, sy: null,
-             pinched: false, missing: 0, lm: null, flash: 0 };
-  };
-
-  voices = {
-    Left:  makeVoice("triangle", 190, () => kick.triggerAttackRelease("C1", "8n")),
-    Right: makeVoice("sawtooth", 320, () => hat.triggerAttackRelease("16n")),
-  };
+  master = audioCtx.createGain(); master.gain.value = 0.0001;
+  filter = audioCtx.createBiquadFilter(); filter.type = "lowpass"; filter.frequency.value = 1500; filter.Q.value = 0.45;
+  filter.connect(master);
+  // Four sustained chord tones create a soft harmonic bed for the moving melody.
+  chordVoices = Array.from({ length: 4 }, () => {
+    const voice = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    voice.type = "sine"; gain.gain.value = 0.032;
+    voice.connect(gain); gain.connect(filter); voice.start();
+    return { voice, gain };
+  });
+  master.connect(audioCtx.destination);
+  const capture = audioCtx.createMediaStreamDestination(); master.connect(capture);
+  return capture.stream;
 }
-
-// ---------- Camera + hand tracking ----------
+function playCue(frequency, duration = .12) {
+  const start = audioCtx.currentTime;
+  const tone = audioCtx.createOscillator(), envelope = audioCtx.createGain();
+  tone.type = "sine"; tone.frequency.value = frequency;
+  envelope.gain.setValueAtTime(.0001, start);
+  envelope.gain.exponentialRampToValueAtTime(.07, start + .012);
+  envelope.gain.exponentialRampToValueAtTime(.0001, start + duration);
+  tone.connect(envelope); envelope.connect(audioCtx.destination);
+  tone.start(start); tone.stop(start + duration + .02);
+}
+function playArpeggioNote(frequency, when, intensity, velocity = 1, duration = .28) {
+  const tone = audioCtx.createOscillator(), envelope = audioCtx.createGain();
+  tone.type = "triangle"; tone.frequency.value = frequency;
+  envelope.gain.setValueAtTime(.0001, when);
+  envelope.gain.exponentialRampToValueAtTime((.004 + Math.pow(intensity, 1.15) * .11) * velocity, when + .012);
+  envelope.gain.exponentialRampToValueAtTime(.0001, when + duration);
+  tone.connect(envelope); envelope.connect(filter);
+  tone.start(when); tone.stop(when + duration + .02);
+}
+function frequencyForScaleDegree(degree, octaveShift = 0) {
+  const notes = [130.81, 146.83, 164.81, 174.61, 196.00, 220.00, 246.94];
+  const octave = Math.floor(degree / 7) + octaveShift;
+  const index = ((degree % 7) + 7) % 7;
+  return notes[index] * 2 ** octave;
+}
+function createAudioRecorder(stream) {
+  const formats = ["audio/webm;codecs=opus", "audio/webm"];
+  for (const mimeType of formats) {
+    if (typeof MediaRecorder.isTypeSupported === "function" && !MediaRecorder.isTypeSupported(mimeType)) continue;
+    try { return new MediaRecorder(stream, { mimeType }); }
+    catch (error) { console.warn(`Recorder format unavailable: ${mimeType}`, error); }
+  }
+  return new MediaRecorder(stream);
+}
+async function encodeMp3(sourceBlob) {
+  if (!window.lamejs?.Mp3Encoder) throw new Error("MP3 encoder did not load");
+  const decoded = await audioCtx.decodeAudioData(await sourceBlob.arrayBuffer());
+  const sampleRate = 44100;
+  const OfflineContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const offline = new OfflineContext(1, Math.ceil(decoded.duration * sampleRate), sampleRate);
+  const source = offline.createBufferSource(); source.buffer = decoded; source.connect(offline.destination); source.start();
+  const mono = await offline.startRendering();
+  const samples = mono.getChannelData(0), pcm = new Int16Array(samples.length);
+  for (let i=0;i<samples.length;i++) {
+    const sample = Math.max(-1, Math.min(1, samples[i]));
+    pcm[i] = sample < 0 ? sample * 32768 : sample * 32767;
+  }
+  const encoder = new window.lamejs.Mp3Encoder(1, sampleRate, 128), parts = [], blockSize = 1152;
+  for (let i=0;i<pcm.length;i+=blockSize) {
+    const block = encoder.encodeBuffer(pcm.subarray(i, i + blockSize));
+    if (block.length) parts.push(new Uint8Array(block));
+  }
+  const tail = encoder.flush(); if (tail.length) parts.push(new Uint8Array(tail));
+  return new Blob(parts, { type: "audio/mpeg" });
+}
 async function setupCamera() {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" }, audio: false });
-  video.srcObject = stream;
-  await video.play();
+  const fileset = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const opts = { baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task", delegate: "GPU" }, runningMode: "VIDEO", numPoses: 1 };
+  try { landmarker = await PoseLandmarker.createFromOptions(fileset, opts); }
+  catch { opts.baseOptions.delegate = "CPU"; landmarker = await PoseLandmarker.createFromOptions(fileset, opts); }
+  cameraStream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" }, audio: false });
+  $("video").srcObject = cameraStream;
+  await $("video").play();
+  lastDetectionAt = 0;
+  if (!raf) raf = requestAnimationFrame(drawLoop);
 }
 
-let landmarker = null;
-async function setupVision() {
-  const fileset = await FilesetResolver.forVisionTasks(
-    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
-  const options = (delegate) => ({
-    baseOptions: {
-      modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
-      delegate,
-    },
-    runningMode: "VIDEO",
-    numHands: 2,
+$("continueBtn").addEventListener("click", async () => {
+  $("targetReminderCategory").textContent = CARD_SETS[selectedCategory].label;
+  $("targetReminderWord").textContent = targetWord;
+  $("expressionHint").textContent = CARD_SETS[selectedCategory].prompt;
+  $("sender").classList.add("hidden"); $("recording").classList.remove("hidden"); showStep(2);
+  $("continueBtn").disabled = true;
+  try { await setupCamera(); $("recordStatus").textContent = "Camera ready. Keep your shoulders and arms in view, then express your prompt."; $("recordBtn").disabled = false; }
+  catch (e) { $("recordStatus").textContent = "Could not start the camera. Open this page on localhost or HTTPS and allow camera access."; console.error(e); }
+});
+
+function updateSound(now) {
+  if (!audioCtx || !recording) return;
+  const t = audioCtx.currentTime;
+  const x = lastPoint?.x ?? .5;
+  const degree = Math.max(0, Math.min(7, lastPoint?.pitchDegree ?? 3));
+  const chordDegrees = [degree, degree + 2, degree + 4, degree + 6];
+  const melodyTone = Math.max(0, Math.min(3, Math.floor(x * 4)));
+  const chord = chordDegrees.map(d => frequencyForScaleDegree(d));
+  const beatInterval = .76 - speedLevel * .40;
+  const dynamicLevel = Math.pow(amplitudeLevel, 1.2);
+  const chordLevel = .006 + dynamicLevel * .105;
+  const tNow = audioCtx.currentTime;
+  master.gain.setTargetAtTime(.62, tNow, .12);
+  const voiceThresholds = [0, .14, .34, .58];
+  const voiceLevels = [1, .72, .58, .44];
+  chordVoices.forEach(({ gain }, i) => {
+    const level = amplitudeLevel >= voiceThresholds[i] ? chordLevel * voiceLevels[i] : .0001;
+    gain.gain.setTargetAtTime(level, tNow, .08);
   });
-  try {
-    landmarker = await HandLandmarker.createFromOptions(fileset, options("GPU"));
-  } catch (e) {
-    console.warn("GPU delegate failed, falling back to CPU", e);
-    landmarker = await HandLandmarker.createFromOptions(fileset, options("CPU"));
-  }
-}
+  filter.frequency.setTargetAtTime(850 + dynamicLevel * 1350 + smoothness * 180, tNow, .12);
 
-// ---------- Interaction ----------
-function updateHand(v, lm, rect) {
-  v.missing = 0;
-  v.lm = lm;
-
-  // Index fingertip position on screen, normalized 0..1
-  const tip = toScreen(lm[8], rect);
-  const nx = clamp(tip.x / W, 0, 1), ny = clamp(tip.y / H, 0, 1);
-  const a = CONFIG.smoothing;
-  v.sx = v.sx == null ? nx : v.sx + (nx - v.sx) * a;
-  v.sy = v.sy == null ? ny : v.sy + (ny - v.sy) * a;
-
-  // Height -> note (locked to the scale, with hysteresis against jitter)
-  const notes = SCALES[scaleName];
-  const t = clamp((1 - v.sy - CONFIG.margin) / (1 - 2 * CONFIG.margin), 0, 0.9999);
-  const f = t * notes.length;
-  let idx = Math.floor(f);
-  if (v.idx >= 0 && v.idx < notes.length &&
-      f > v.idx - CONFIG.noteHysteresis && f < v.idx + 1 + CONFIG.noteHysteresis) {
-    idx = v.idx;
-  }
-  const note = notes[idx];
-  if (!v.active) {
-    v.synth.triggerAttack(note);
-    v.active = true;
-  } else if (note !== v.note) {
-    v.synth.setNote(note);
-    v.flash = 1;
-  }
-  v.note = note; v.idx = idx;
-
-  // Left/right -> brightness of the sound (filter cutoff 200 Hz .. 6 kHz)
-  v.filter.frequency.rampTo(200 * Math.pow(30, v.sx), 0.05);
-
-  // Pinch -> drum hit
-  const handSize = dist(lm[0], lm[9]) || 1e-3;
-  const pinch = dist(lm[4], lm[8]) / handSize;
-  if (!v.pinched && pinch < CONFIG.pinchOn) {
-    v.pinched = true;
-    v.drum();
-    burst(v);
-  } else if (v.pinched && pinch > CONFIG.pinchOff) {
-    v.pinched = false;
-  }
-
-  trail(v);
-}
-
-function handLost(v) {
-  v.missing++;
-  if (v.active && v.missing > CONFIG.releaseFrames) {
-    v.synth.triggerRelease();
-    Object.assign(v, { active: false, note: null, idx: -1, sx: null, sy: null, pinched: false, lm: null });
-  }
-}
-
-// ---------- Particles ----------
-const particles = [];
-function noteHue(v) { return v.hue + v.idx * 7; }
-function trail(v) {
-  const x = v.sx * W, y = v.sy * H;
-  for (let i = 0; i < 3; i++) {
-    particles.push({ x, y, vx: (Math.random() - 0.5) * 1.4, vy: (Math.random() - 0.5) * 1.4 - 0.4,
-                     life: 1, decay: 0.012 + Math.random() * 0.01, hue: noteHue(v), size: 2 + Math.random() * 4 });
-  }
-}
-function burst(v) {
-  const x = v.sx * W, y = v.sy * H;
-  for (let i = 0; i < 50; i++) {
-    const ang = Math.random() * Math.PI * 2, sp = 3 + Math.random() * 6;
-    particles.push({ x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
-                     life: 1, decay: 0.02 + Math.random() * 0.02, hue: noteHue(v) + 40, size: 2 + Math.random() * 3 });
-  }
-}
-
-// ---------- Drawing ----------
-function drawScaleLines() {
-  const notes = SCALES[scaleName];
-  const n = notes.length, m = CONFIG.margin;
-  ctx.font = "12px system-ui, sans-serif";
-  ctx.textBaseline = "middle";
-  for (let i = 0; i < n; i++) {
-    const yTop = (1 - m - ((i + 1) / n) * (1 - 2 * m)) * H;
-    const yBot = (1 - m - (i / n) * (1 - 2 * m)) * H;
-    for (const key of ["Left", "Right"]) {
-      const v = voices[key];
-      if (v.active && v.idx === i) {
-        ctx.fillStyle = `hsla(${noteHue(v)}, 80%, 55%, ${0.08 + v.flash * 0.15})`;
-        ctx.fillRect(0, yTop, W, yBot - yTop);
-      }
+  // There is no preset chord sequence. Wrist height chooses the chord root,
+  // horizontal position chooses a chord tone, and motion shapes tempo and articulation.
+  if (tNow >= nextBeatAt) {
+    const when = Math.max(tNow, nextBeatAt);
+    chord.forEach((frequency, i) => chordVoices[i].voice.frequency.setValueAtTime(frequency, when));
+    const melodyFrequency = chord[melodyTone] * 2;
+    const duration = Math.min(beatInterval * .88, .12 + smoothness * .42);
+    playArpeggioNote(melodyFrequency, when, amplitudeLevel, 1, duration);
+    if (amplitudeLevel > .30) {
+      const harmonyFrequency = chord[(melodyTone + 2) % 4];
+      playArpeggioNote(harmonyFrequency, when + beatInterval * .5, amplitudeLevel, .78, Math.min(.24, duration * .7));
     }
-    ctx.strokeStyle = "rgba(255,255,255,0.06)";
-    ctx.beginPath(); ctx.moveTo(0, yBot); ctx.lineTo(W, yBot); ctx.stroke();
-    ctx.fillStyle = "rgba(255,255,255,0.35)";
-    ctx.fillText(notes[i].replace(/\d/, ""), 12, (yTop + yBot) / 2);
+    if (amplitudeLevel > .70) {
+      playArpeggioNote(melodyFrequency * 2, when + beatInterval * .25, amplitudeLevel, .52, Math.min(.14, duration * .45));
+    }
+    nextBeatAt = when + beatInterval;
   }
 }
-
-function drawSkeleton(v, rect) {
-  if (!v.lm) return;
-  ctx.fillStyle = `hsla(${v.hue}, 80%, 70%, 0.8)`;
-  for (const p of v.lm) {
-    const s = toScreen(p, rect);
-    ctx.beginPath(); ctx.arc(s.x, s.y, 3, 0, Math.PI * 2); ctx.fill();
+function drawLoop(now) {
+  if (!cameraStream) { raf = null; return; }
+  raf = requestAnimationFrame(drawLoop);
+  const v = $("video"), c = $("canvas"), ctx = c.getContext("2d");
+  if (!v.videoWidth) return;
+  if (c.width !== v.videoWidth || c.height !== v.videoHeight) { c.width = v.videoWidth; c.height = v.videoHeight; }
+  if (now - lastDetectionAt < 33) { if (recording) updateSound(now); return; }
+  lastDetectionAt = now;
+  ctx.clearRect(0, 0, c.width, c.height);
+  let pose = null;
+  try { pose = landmarker?.detectForVideo(v, now)?.landmarks?.[0] ?? null; }
+  catch (error) { console.error("Pose detection failed", error); }
+  if (pose) {
+    $("trackingInfo").textContent = "Pose detected";
+    // Draw shoulders, arms, torso and legs so the participant can see full-body tracking.
+    const links = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
+    ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.strokeStyle = "#c5adff";
+    for (const [a,b] of links) {
+      const pa = pose[a], pb = pose[b];
+      if ((pa.visibility ?? 1) < .35 || (pb.visibility ?? 1) < .35) continue;
+      ctx.beginPath(); ctx.moveTo(pa.x*c.width, pa.y*c.height); ctx.lineTo(pb.x*c.width, pb.y*c.height); ctx.stroke();
+    }
+    for (const p of pose) {
+      if ((p.visibility ?? 1) < .35) continue;
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(p.x*c.width, p.y*c.height, 4, 0, Math.PI*2); ctx.fill();
+    }
+    // The highest visible wrist controls pitch. Arm joints control motion speed.
+    const wrists = [pose[15], pose[16]].filter(p => (p.visibility ?? 1) > .4);
+    const current = wrists.length
+      ? { x: wrists.reduce((s,p)=>s+p.x,0)/wrists.length, y: wrists.reduce((s,p)=>s+p.y,0)/wrists.length }
+      : { x:(pose[11].x+pose[12].x)/2, y:(pose[11].y+pose[12].y)/2 };
+    const ids = [11,12,13,14,15,16];
+    const weights = [.45,.45,1,1,1.4,1.4];
+    const joints = ids.map(i => {
+      const p = pose[i];
+      return p && (p.visibility ?? 1) > .4 ? { x:p.x, y:p.y } : null;
+    });
+    const shoulderWidth = Math.max(.08, Math.hypot(pose[11].x-pose[12].x, pose[11].y-pose[12].y));
+    const shoulderY = (pose[11].y + pose[12].y) / 2;
+    const hipsVisible = pose[23] && pose[24] && (pose[23].visibility ?? 1) > .35 && (pose[24].visibility ?? 1) > .35;
+    const hipY = hipsVisible ? (pose[23].y + pose[24].y) / 2 : shoulderY + shoulderWidth * 1.6;
+    const torsoLength = Math.max(shoulderWidth * .8, hipY - shoulderY);
+    const pitchTop = shoulderY - torsoLength * .65;
+    const pitchBottom = hipY + torsoLength * .18;
+    const pitchHandY = wrists.length ? Math.min(...wrists.map(p => p.y)) : current.y;
+    const pitchPosition = Math.max(0, Math.min(1, (pitchBottom - pitchHandY) / (pitchBottom - pitchTop)));
+    const pitchDegree = Math.round(pitchPosition * 7);
+    let normalizedSpeed = 0;
+    if (previousJoints && lastTime) {
+      const dt = Math.max(.001,(now-lastTime)/1000);
+      let total = 0, totalWeight = 0;
+      for (let i=0;i<joints.length;i++) {
+        if (!joints[i] || !previousJoints[i]) continue;
+        total += Math.hypot(joints[i].x-previousJoints[i].x,joints[i].y-previousJoints[i].y) * weights[i];
+        totalWeight += weights[i];
+      }
+      normalizedSpeed = totalWeight ? total/totalWeight/dt/shoulderWidth : 0;
+      const change = Math.abs(normalizedSpeed-speed);
+      speed = speed*.65+normalizedSpeed*.35;
+      smoothness = Math.max(0,Math.min(1,smoothness*.82+(1-Math.min(1,change*1.5))*.18));
+    }
+    let rangeTarget = 0;
+    if (recording) {
+      wristHistory.push({ at: now, left: joints[4], right: joints[5] });
+      wristHistory = wristHistory.filter(sample => now - sample.at <= 900);
+      const ranges = ["left", "right"].map(side => {
+        const samples = wristHistory.map(sample => sample[side]).filter(Boolean);
+        if (samples.length < 2) return 0;
+        const xs = samples.map(p => p.x), ys = samples.map(p => p.y);
+        return Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / shoulderWidth;
+      });
+      const gestureRange = Math.max(...ranges);
+      rangeTarget = Math.max(0, Math.min(1, (gestureRange - .035) / .345));
+    } else {
+      wristHistory = [];
+    }
+    const speedTarget = Math.max(0, Math.min(1, (normalizedSpeed-.22)/1.1));
+    speedLevel = speedLevel*.55+speedTarget*.45;
+    amplitudeLevel = amplitudeLevel*.58+rangeTarget*.42;
+    $("speedMeter").value = speedLevel;
+    $("amplitudeMeter").value = amplitudeLevel;
+    $("speedValue").textContent = `${Math.round(speedLevel*100)}%`;
+    $("amplitudeValue").textContent = `${Math.round(amplitudeLevel*100)}%`;
+    previousJoints = joints; lastPoint = { ...current, pitchDegree }; lastTime = now;
+    points.push({ x: current.x*c.width, y: current.y*c.height });
+    if (points.length > 70) points.shift();
+    ctx.strokeStyle = "#fff4b8"; ctx.lineWidth = 3;
+    ctx.beginPath(); points.forEach((pt,i)=>i?ctx.lineTo(pt.x,pt.y):ctx.moveTo(pt.x,pt.y)); ctx.stroke();
+  } else {
+    $("trackingInfo").textContent = "No pose detected. Keep your shoulders and arms in view.";
+    speedLevel *= .8; amplitudeLevel *= .8;
+    $("speedMeter").value = speedLevel; $("amplitudeMeter").value = amplitudeLevel;
+    $("speedValue").textContent = `${Math.round(speedLevel*100)}%`;
+    $("amplitudeValue").textContent = `${Math.round(amplitudeLevel*100)}%`;
+    previousJoints = null; lastTime = 0;
   }
+  if (recording) updateSound(now);
 }
 
-function draw(rect) {
-  ctx.globalCompositeOperation = "source-over";
-  ctx.fillStyle = "#05060a";
-  ctx.fillRect(0, 0, W, H);
-
-  if (showVideo && video.readyState >= 2) {
-    ctx.save();
-    ctx.globalAlpha = 0.22;
-    ctx.translate(W, 0); ctx.scale(-1, 1);
-    ctx.drawImage(video, rect.dx, rect.dy, rect.dw, rect.dh);
-    ctx.restore();
+$("recordBtn").addEventListener("click", async () => {
+  if (!cameraStream) return;
+  $("recordBtn").disabled = true; $("recordStatus").textContent = "Get ready…";
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)(); await audioCtx.resume();
+  const captureStream = setupAudio();
+  recordedChunks = []; mediaRecorder = createAudioRecorder(captureStream);
+  mediaRecorder.ondataavailable = e => { if (e.data.size) recordedChunks.push(e.data); };
+  mediaRecorder.onstop = async () => {
+    const mimeType = mediaRecorder.mimeType || recordedChunks.find(chunk => chunk.type)?.type || "audio/webm";
+    const sourceBlob = new Blob(recordedChunks, { type: mimeType });
+    if (playbackUrl) URL.revokeObjectURL(playbackUrl);
+    playbackUrl = URL.createObjectURL(sourceBlob);
+    $("audioPlayer").src = playbackUrl; $("recording").classList.add("hidden");
+    $("audioPlayer").playbackRate = Number($("playbackSpeed").value);
+    guessWord = null;
+    $("guessBtn").disabled = true;
+    $("guessPrompt").textContent = `Listen to the music and choose a card from “${CARD_SETS[selectedCategory].label}”. Do not look at the camera view.`;
+    renderGuessChoices();
+    $("guessing").classList.remove("hidden"); showStep(3);
+    $("recordStatus").textContent = "Recording complete."; $("timer").textContent = "Done";
+    const downloadBtn = $("downloadBtn"), downloadFormat = $("downloadFormat");
+    if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+    downloadUrl = null;
+    downloadBtn.classList.remove("hidden");
+    downloadBtn.removeAttribute("href");
+    downloadBtn.setAttribute("aria-disabled", "true");
+    downloadBtn.textContent = "Preparing MP3…";
+    downloadFormat.textContent = "Playback is ready. Preparing the MP3 download.";
+    try {
+      const mp3Blob = await encodeMp3(sourceBlob);
+      downloadUrl = URL.createObjectURL(mp3Blob);
+      downloadBtn.href = downloadUrl;
+      downloadBtn.download = `gesture-music-${Date.now()}.mp3`;
+      downloadBtn.textContent = "Download MP3";
+      downloadBtn.removeAttribute("aria-disabled");
+      downloadFormat.textContent = "MP3 is ready.";
+    } catch (error) {
+      console.error("MP3 conversion failed", error);
+      downloadUrl = URL.createObjectURL(sourceBlob);
+      downloadBtn.href = downloadUrl;
+      downloadBtn.download = `gesture-music-${Date.now()}.webm`;
+      downloadBtn.textContent = "Download backup audio (WebM)";
+      downloadBtn.removeAttribute("aria-disabled");
+      downloadFormat.textContent = "MP3 conversion failed. A WebM backup is available.";
+    }
+  };
+  points = []; wristHistory = []; lastPoint = null; lastTime = 0; previousJoints = null; speed = 0; speedLevel = 0; amplitudeLevel = 0; smoothness = .5;
+  nextBeatAt = audioCtx.currentTime;
+  for (let count = 3; count > 0; count--) {
+    $("timer").textContent = `${count}`;
+    $("recordStatus").textContent = "Begin moving when you hear the cue.";
+    playCue(count === 1 ? 783.99 : 587.33);
+    await new Promise(resolve => setTimeout(resolve, 750));
   }
-
-  drawScaleLines();
-
-  // Particles (additive glow)
-  ctx.globalCompositeOperation = "lighter";
-  for (let i = particles.length - 1; i >= 0; i--) {
-    const p = particles[i];
-    p.x += p.vx; p.y += p.vy; p.vx *= 0.97; p.vy *= 0.97; p.life -= p.decay;
-    if (p.life <= 0) { particles.splice(i, 1); continue; }
-    ctx.fillStyle = `hsla(${p.hue}, 90%, 60%, ${p.life})`;
-    ctx.beginPath(); ctx.arc(p.x, p.y, p.size * p.life + 0.5, 0, Math.PI * 2); ctx.fill();
-  }
-  if (particles.length > 2500) particles.splice(0, particles.length - 2500);
-
-  // Fingertip glow
-  for (const key of ["Left", "Right"]) {
-    const v = voices[key];
-    if (!v.active) continue;
-    const x = v.sx * W, y = v.sy * H, r = 40 + v.flash * 30;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, `hsla(${noteHue(v)}, 90%, 70%, 0.9)`);
-    g.addColorStop(1, `hsla(${noteHue(v)}, 90%, 50%, 0)`);
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    v.flash *= 0.9;
-  }
-  ctx.globalCompositeOperation = "source-over";
-
-  if (debug) for (const key of ["Left", "Right"]) drawSkeleton(voices[key], rect);
-
-  if (scaleBanner > 0) {
-    ctx.fillStyle = `rgba(255,255,255,${Math.min(1, scaleBanner)})`;
-    ctx.font = "300 28px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(scaleName, W / 2, 48);
-    ctx.textAlign = "start";
-    scaleBanner -= 0.02;
-  }
-}
-
-// ---------- Main loop ----------
-let lastVideoTime = -1;
-let results = null;
-function loop() {
-  requestAnimationFrame(loop);
-  if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
-    lastVideoTime = video.currentTime;
-    results = landmarker.detectForVideo(video, performance.now());
-  }
-  const rect = coverRect();
-  const seen = new Set();
-  const hands = results?.landmarks ?? [];
-  const labels = results?.handedness ?? results?.handednesses ?? [];
-  hands.forEach((lm, i) => {
-    let label = labels[i]?.[0]?.categoryName === "Right" ? "Right" : "Left";
-    if (seen.has(label)) label = label === "Left" ? "Right" : "Left";
-    seen.add(label);
-    updateHand(voices[label], lm, rect);
-  });
-  for (const key of ["Left", "Right"]) if (!seen.has(key)) handLost(voices[key]);
-  draw(rect);
-}
-
-// ---------- Controls ----------
-window.addEventListener("keydown", (e) => {
-  const k = e.key.toLowerCase();
-  if (["1", "2", "3"].includes(k)) {
-    scaleName = SCALE_KEYS[Number(k) - 1];
-    scaleBanner = 2;
-    if (voices) for (const v of Object.values(voices)) v.idx = -1;
-  } else if (k === "v") showVideo = !showVideo;
-  else if (k === "d") debug = !debug;
+  playCue(1046.5, .2);
+  await new Promise(resolve => setTimeout(resolve, 250));
+  points = []; wristHistory = []; previousJoints = null; lastTime = 0; speed = 0; speedLevel = 0; amplitudeLevel = 0; smoothness = .5;
+  $("recordStatus").textContent = "Recording. Express your prompt through movement.";
+  startedAt = performance.now(); audioStartedAt = audioCtx.currentTime; nextBeatAt = audioStartedAt; recording = true; mediaRecorder.start();
+  master.gain.setTargetAtTime(.62, audioCtx.currentTime, .2);
+  updateSound(startedAt);
+  $("timer").textContent = "15 sec";
+  if (timerInterval) clearInterval(timerInterval);
+  timerInterval = setInterval(() => {
+    const remaining = Math.max(0, DURATION - (performance.now() - startedAt));
+    $("timer").textContent = `${Math.ceil(remaining / 1000)} sec`;
+  }, 100);
+  setTimeout(() => {
+    recording = false; master.gain.setTargetAtTime(.0001, audioCtx.currentTime, .1);
+    if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+    mediaRecorder?.stop();
+    cameraStream?.getTracks().forEach(t => t.stop()); cameraStream = null;
+    landmarker?.close(); landmarker = null;
+  }, DURATION);
 });
 
-startBtn.addEventListener("click", async () => {
-  startBtn.disabled = true;
-  try {
-    setStatus("Starting audio…");
-    await Tone.start();
-    if (!voices) setupAudio();
-    setStatus("Opening camera…");
-    await setupCamera();
-    setStatus("Loading hand tracking model…");
-    if (!landmarker) await setupVision();
-    overlay.style.display = "none";
-    loop();
-  } catch (e) {
-    console.error(e);
-    setStatus("Could not start: " + (e.message || e) + ". Check camera permission and internet connection.");
-    startBtn.disabled = false;
-  }
+$("guessBtn").addEventListener("click", () => {
+  $("guessChoices").querySelectorAll("button").forEach(b => b.disabled = true);
+  $("guessBtn").disabled = true;
+  const correct = guessWord === targetWord;
+  $("result").innerHTML = correct
+    ? `Correct! The sender chose <strong>${targetWord}</strong>.`
+    : `The sender chose <strong>${targetWord}</strong>. You chose <strong>${guessWord}</strong>.`;
+  $("result").classList.remove("hidden"); $("againBtn").classList.remove("hidden");
 });
+$("againBtn").addEventListener("click", () => location.reload());
 </script>
 </body>
 </html>
